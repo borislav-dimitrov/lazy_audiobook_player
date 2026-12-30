@@ -24,7 +24,7 @@ from utils import format_time, extract_m4b_metadata
 class AudiobookPlayer(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("M4B Audiobook Player")
+        self.setWindowTitle("Audiobook Player")
         self.resize(1366, 768)
 
         # --- Media Engine Setup ---

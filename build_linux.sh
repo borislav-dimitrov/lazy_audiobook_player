@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_NAME="M4BPlayer"
+APP_NAME="AudioBookPlayer"
 ENTRY_POINT="player.py"
-MODE="--onedir"   # Change to "--onefile" if you prefer a single executable binary
+MODE="--onedir"
 
 # 1. Verify we are in the project directory
 if [[ ! -f "$ENTRY_POINT" ]]; then
