@@ -303,7 +303,7 @@ class AudiobookPlayer(QMainWindow):
 
     def _on_state_changed(self, state: QMediaPlayer.PlaybackState):
         is_playing = state == QMediaPlayer.PlaybackState.PlayingState
-        self.play_btn.setText("Pause" if is_playing else "Play")
+        self.play_btn.setText("⏸" if is_playing else "►")
 
     def _on_speed_changed(self, text: str):
         rate = float(text.replace("x", ""))

@@ -39,7 +39,7 @@ class MetadataSidebar(QFrame):
 
         self.author_label = QLabel("")
         self.author_label.setWordWrap(True)
-        self.author_label.setStyleSheet("color: #aaa; font-size: 13px;")
+        self.author_label.setStyleSheet("font-size: 13px;")
         layout.addWidget(self.author_label)
 
         self.details_label = QLabel("")
@@ -53,7 +53,7 @@ class MetadataSidebar(QFrame):
         self.desc_label = QLabel("")
         self.desc_label.setWordWrap(True)
         self.desc_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        self.desc_label.setStyleSheet("font-size: 12px; color: #bbb;")
+        self.desc_label.setStyleSheet("font-size: 12px;")
         self.desc_scroll.setWidget(self.desc_label)
         self.desc_scroll.setMaximumHeight(90)
         layout.addWidget(self.desc_scroll, stretch=1)
