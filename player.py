@@ -18,14 +18,21 @@ from PySide6.QtWidgets import (
     QMenu,
 )
 from audio_book_parser import MetadataSidebar
-from utils import format_time, extract_m4b_metadata
+from progress_saver import ProgressSaver
+from utils import ms_to_timestamp, timestamp_to_ms, extract_m4b_metadata
 
 
 class AudiobookPlayer(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Audiobook Player")
+        self._title = "Audiobook Player"
+        self.setWindowTitle(self._title)
         self.resize(1366, 768)
+
+        # --- Handle saved progress ---
+        self._progress_saver = ProgressSaver()
+        self._pending_seek_pos = None
+        self._pending_seek_applied = False
 
         # --- Media Engine Setup ---
         self.player = QMediaPlayer(self)
@@ -38,6 +45,21 @@ class AudiobookPlayer(QMainWindow):
         self.current_file: str | None = None
         self._setup_ui()
         self._connect_signals()
+
+    def closeEvent(self, event):
+        self.player.pause()
+        if self.current_file and self.current_file in self.library:
+            self.library[self.current_file]["last_pos_ms"] = self.player.position()
+
+        for book in self.library:
+            chapter_title, _, _ = self._find_current_chapter(
+                self.library[book]["chapters"], self.library[book]["last_pos_ms"]
+            )
+            timestamp = ms_to_timestamp(self.library[book]["last_pos_ms"])
+            self._progress_saver.save_book_progress(book, timestamp, chapter_title)
+
+        self._progress_saver.close_connection()
+        event.accept()
 
     def _setup_ui(self):
         central = QWidget()
@@ -118,6 +140,7 @@ class AudiobookPlayer(QMainWindow):
         self.player.durationChanged.connect(self._on_duration_changed)
         self.player.playbackStateChanged.connect(self._on_state_changed)
         self.player.errorOccurred.connect(self._on_error)
+        self.player.mediaStatusChanged.connect(self._on_media_status_changed)
 
         # UI -> Player actions
         self.play_btn.clicked.connect(self.toggle_play)
@@ -136,7 +159,7 @@ class AudiobookPlayer(QMainWindow):
         self.slider.sliderPressed.connect(lambda: setattr(self, "is_scrubbing", True))
         self.slider.sliderReleased.connect(self._on_slider_released)
         self.slider.sliderMoved.connect(
-            lambda pos: self.elapsed_label.setText(format_time(pos))
+            lambda pos: self.elapsed_label.setText(ms_to_timestamp(pos))
         )
 
     def open_files(self):
@@ -185,23 +208,6 @@ class AudiobookPlayer(QMainWindow):
         if first_added_path:
             self.load_book(first_added_path)
 
-    def _on_book_selected(self, item: QListWidgetItem):
-        file_path = item.data(Qt.ItemDataRole.UserRole)
-        if file_path and file_path != self.current_file:
-            self.load_book(file_path)
-
-    def _on_book_context_menu(self, pos):
-        item = self.book_list.itemAt(pos)
-        if not item:
-            return
-
-        menu = QMenu(self)
-        remove_action = menu.addAction("Remove from library")
-        action = menu.exec(self.book_list.mapToGlobal(pos))
-
-        if action == remove_action:
-            self.remove_book(item)
-
     def remove_book(self, item: QListWidgetItem):
         file_path = item.data(Qt.ItemDataRole.UserRole)
         row = self.book_list.row(item)
@@ -242,7 +248,7 @@ class AudiobookPlayer(QMainWindow):
                 break
 
         self.sidebar.update_metadata(meta)
-        self.setWindowTitle(f"{meta['title']} - M4B Player")
+        self.setWindowTitle(f"{meta['title']} - {self._title}")
         self.title_label.setText(os.path.basename(file_path))
 
         chapters = meta.get("chapters", [])
@@ -253,7 +259,11 @@ class AudiobookPlayer(QMainWindow):
 
         self.player.setSource(QUrl.fromLocalFile(file_path))
         if meta["last_pos_ms"] > 0:
-            self.player.setPosition(meta["last_pos_ms"])
+            self._pending_seek_pos = meta["last_pos_ms"]
+        else:
+            self._pending_seek_pos = timestamp_to_ms(self._progress_saver.check_book_record(book=file_path)[1])
+
+        self._pending_seek_applied = self._pending_seek_pos is None
         self.player.play()
 
     def toggle_play(self):
@@ -266,7 +276,7 @@ class AudiobookPlayer(QMainWindow):
         new_pos = max(0, min(self.player.duration(), self.player.position() + delta_ms))
         self.player.setPosition(new_pos)
 
-    def _format_chapter_banner(self, chapters: list[dict], pos_ms: int) -> str:
+    def _find_current_chapter(self, chapters: list[dict], pos_ms: int) -> tuple[str, int, int]:
         idx = 0
         for i, ch in enumerate(chapters):
             if pos_ms >= ch["start_ms"]:
@@ -281,12 +291,40 @@ class AudiobookPlayer(QMainWindow):
             if idx + 1 < len(chapters)
             else self.player.duration()
         )
-        return f"{ch_title} [{format_time(start_ms)} / {format_time(pos_ms)} / {format_time(end_ms)}]"
+        return (ch_title, start_ms, end_ms)
+
+    def _format_chapter_banner(self, chapters: list[dict], pos_ms: int) -> str:
+        ch_title, start_ms, end_ms = self._find_current_chapter(chapters, pos_ms)
+        return f"{ch_title} [{ms_to_timestamp(start_ms)} / {ms_to_timestamp(pos_ms)} / {ms_to_timestamp(end_ms)}]"
+
+    def _on_media_status_changed(self, status):
+        if status == QMediaPlayer.MediaStatus.BufferedMedia:
+            if not self._pending_seek_applied and self._pending_seek_pos:
+                self.player.setPosition(self._pending_seek_pos)
+                self._pending_seek_applied = True
+                self._pending_seek_pos = None
+
+    def _on_book_selected(self, item: QListWidgetItem):
+        file_path = item.data(Qt.ItemDataRole.UserRole)
+        if file_path and file_path != self.current_file:
+            self.load_book(file_path)
+
+    def _on_book_context_menu(self, pos):
+        item = self.book_list.itemAt(pos)
+        if not item:
+            return
+
+        menu = QMenu(self)
+        remove_action = menu.addAction("Remove from library")
+        action = menu.exec(self.book_list.mapToGlobal(pos))
+
+        if action == remove_action:
+            self.remove_book(item)
 
     def _on_position_changed(self, pos: int):
         if not self.is_scrubbing:
             self.slider.setValue(pos)
-            self.elapsed_label.setText(format_time(pos))
+            self.elapsed_label.setText(ms_to_timestamp(pos))
             self.sidebar.highlight_chapter_at(pos)
             if self.current_file:
                 chapters = self.library[self.current_file].get("chapters", [])
@@ -295,7 +333,7 @@ class AudiobookPlayer(QMainWindow):
 
     def _on_duration_changed(self, duration: int):
         self.slider.setRange(0, duration)
-        self.total_label.setText(format_time(duration))
+        self.total_label.setText(ms_to_timestamp(duration))
 
     def _on_slider_released(self):
         self.is_scrubbing = False

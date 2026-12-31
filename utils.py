@@ -3,7 +3,7 @@ import av
 from mutagen.mp4 import MP4, MP4StreamInfoError
 
 
-def format_time(ms: int) -> str:
+def ms_to_timestamp(ms: int) -> str:
     """Convert milliseconds to HH:MM:SS or MM:SS."""
     seconds = max(0, ms // 1000)
     hours, remainder = divmod(seconds, 3600)
@@ -11,6 +11,28 @@ def format_time(ms: int) -> str:
     if hours > 0:
         return f"{hours}:{minutes:02d}:{secs:02d}"
     return f"{minutes:02d}:{secs:02d}"
+
+
+def timestamp_to_ms(timestamp: str) -> int:
+    """Convert HH:MM:SS or MM:SS back to milliseconds."""
+    parts = timestamp.strip().split(":")
+    if len(parts) not in (2, 3):
+        raise ValueError(f"Invalid time format: {timestamp!r}")
+
+    values = [int(part) for part in parts]
+    if len(values) == 2:
+        hours = 0
+        minutes, seconds = values
+    else:
+        hours, minutes, seconds = values
+
+    if hours < 0 or minutes < 0 or seconds < 0:
+        raise ValueError(f"Time components cannot be negative: {timestamp!r}")
+    if minutes >= 60 or seconds >= 60:
+        raise ValueError(f"Minutes and seconds must be less than 60: {timestamp!r}")
+
+    total_seconds = hours * 3600 + minutes * 60 + seconds
+    return total_seconds * 1000
 
 
 def extract_m4b_metadata(file_path: str) -> dict:
