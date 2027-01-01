@@ -26,9 +26,7 @@ class ProgressSaver:
 
     def check_book_record(self, book):
         try:
-            response = self._cursor.execute(
-                f"SELECT * FROM {self._table_name} WHERE book = '{book}'"
-            )
+            response = self._cursor.execute(f"SELECT * FROM {self._table_name} WHERE book = '{book}'")
             return response.fetchone()
         except Exception as e:
             raise RuntimeError("Failed to check book record!") from e

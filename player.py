@@ -116,17 +116,21 @@ class AudiobookPlayer(QMainWindow):
         # Transport & Speed controls
         controls_row = QHBoxLayout()
 
-        self.back_btn = QPushButton("⏮")
+        self.prev_btn = QPushButton("|◄")
+        self.back_btn = QPushButton("◄◄")
         self.play_btn = QPushButton("►|⏸")
-        self.fwd_btn = QPushButton("⏭")
+        self.fwd_btn = QPushButton("►►")
+        self.next_btn = QPushButton("►|")
 
         self.speed_box = QComboBox()
         self.speed_box.addItems(["0.75x", "1.0x", "1.25x", "1.5x", "1.75x", "2.0x"])
         self.speed_box.setCurrentText("1.0x")
 
+        controls_row.addWidget(self.prev_btn)
         controls_row.addWidget(self.back_btn)
         controls_row.addWidget(self.play_btn)
         controls_row.addWidget(self.fwd_btn)
+        controls_row.addWidget(self.next_btn)
         controls_row.addStretch()
         controls_row.addWidget(QLabel("Speed:"))
         controls_row.addWidget(self.speed_box)
@@ -143,9 +147,11 @@ class AudiobookPlayer(QMainWindow):
         self.player.mediaStatusChanged.connect(self._on_media_status_changed)
 
         # UI -> Player actions
+        self.prev_btn.clicked.connect(self.play_previous_book)
         self.play_btn.clicked.connect(self.toggle_play)
         self.back_btn.clicked.connect(lambda: self.seek_relative(-15_000))
         self.fwd_btn.clicked.connect(lambda: self.seek_relative(15_000))
+        self.next_btn.clicked.connect(self.play_next_book)
         self.speed_box.currentTextChanged.connect(self._on_speed_changed)
 
         # Sidebar chapter jump
@@ -235,7 +241,7 @@ class AudiobookPlayer(QMainWindow):
 
     def load_book(self, file_path: str):
         # Save position of the book we are leaving
-        if self.current_file and self.current_file in self.library:
+        if self.current_file and self.current_file in self.library and self.player.position() != self.player.duration():
             self.library[self.current_file]["last_pos_ms"] = self.player.position()
 
         self.current_file = file_path
@@ -261,7 +267,8 @@ class AudiobookPlayer(QMainWindow):
         if meta["last_pos_ms"] > 0:
             self._pending_seek_pos = meta["last_pos_ms"]
         else:
-            self._pending_seek_pos = timestamp_to_ms(self._progress_saver.check_book_record(book=file_path)[1])
+            book_record = self._progress_saver.check_book_record(book=file_path)
+            self._pending_seek_pos = timestamp_to_ms(book_record[1]) if book_record else None
 
         self._pending_seek_applied = self._pending_seek_pos is None
         self.player.play()
@@ -275,6 +282,20 @@ class AudiobookPlayer(QMainWindow):
     def seek_relative(self, delta_ms: int):
         new_pos = max(0, min(self.player.duration(), self.player.position() + delta_ms))
         self.player.setPosition(new_pos)
+
+    def play_previous_book(self):
+        # Play next book
+        current_book_idx = list(self.library.keys()).index(self.current_file)
+        next_book_idx = current_book_idx - 1 if current_book_idx - 1 >= 0 else self.book_list.count() - 1
+        next_book_file_path = list(self.library.keys())[next_book_idx]
+        self.load_book(file_path=next_book_file_path)
+
+    def play_next_book(self):
+        # Play next book
+        current_book_idx = list(self.library.keys()).index(self.current_file)
+        next_book_idx = current_book_idx + 1 if current_book_idx + 1 < self.book_list.count() else 0
+        next_book_file_path = list(self.library.keys())[next_book_idx]
+        self.load_book(file_path=next_book_file_path)
 
     def _find_current_chapter(self, chapters: list[dict], pos_ms: int) -> tuple[str, int, int]:
         idx = 0
@@ -303,6 +324,10 @@ class AudiobookPlayer(QMainWindow):
                 self.player.setPosition(self._pending_seek_pos)
                 self._pending_seek_applied = True
                 self._pending_seek_pos = None
+        elif status == QMediaPlayer.MediaStatus.EndOfMedia:
+            self._progress_saver.delete_book_progress(self.current_file)
+            self.library[self.current_file]["last_pos_ms"] = 0
+            self.play_next_book()
 
     def _on_book_selected(self, item: QListWidgetItem):
         file_path = item.data(Qt.ItemDataRole.UserRole)
