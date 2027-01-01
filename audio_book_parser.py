@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
 )
 
-from utils import format_time
+from utils import ms_to_timestamp
 
 
 class MetadataSidebar(QFrame):
@@ -111,7 +111,7 @@ class MetadataSidebar(QFrame):
         self.chapter_list.setVisible(has_chapters)
 
         for ch in chapters:
-            item = QListWidgetItem(f"{format_time(ch['start_ms'])}  {ch['title']}")
+            item = QListWidgetItem(f"{ms_to_timestamp(ch['start_ms'])}  {ch['title']}")
             item.setData(Qt.ItemDataRole.UserRole, ch["start_ms"])
             self.chapter_list.addItem(item)
 
