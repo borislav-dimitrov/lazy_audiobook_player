@@ -1,7 +1,7 @@
 import os
 import sys
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QMediaDevices
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -35,8 +35,9 @@ class AudiobookPlayer(QMainWindow):
         self._pending_seek_applied = False
 
         # --- Media Engine Setup ---
+        self.media_devices = QMediaDevices(self)
         self.player = QMediaPlayer(self)
-        self.audio_output = QAudioOutput(self)
+        self.audio_output = QAudioOutput(self.media_devices.defaultAudioOutput(), self)
         self.player.setAudioOutput(self.audio_output)
         self.audio_output.setVolume(1.0)
 
@@ -140,6 +141,7 @@ class AudiobookPlayer(QMainWindow):
 
     def _connect_signals(self):
         # Player -> UI updates
+        self.media_devices.audioOutputsChanged.connect(self._on_audio_output_changed)
         self.player.positionChanged.connect(self._on_position_changed)
         self.player.durationChanged.connect(self._on_duration_changed)
         self.player.playbackStateChanged.connect(self._on_state_changed)
@@ -317,6 +319,11 @@ class AudiobookPlayer(QMainWindow):
     def _format_chapter_banner(self, chapters: list[dict], pos_ms: int) -> str:
         ch_title, start_ms, end_ms = self._find_current_chapter(chapters, pos_ms)
         return f"{ch_title} [{ms_to_timestamp(start_ms)} / {ms_to_timestamp(pos_ms)} / {ms_to_timestamp(end_ms)}]"
+
+    def _on_audio_output_changed(self):
+        new_default = QMediaDevices.defaultAudioOutput()
+        if not new_default.isNull() and new_default != self.audio_output:
+            self.audio_output.setDevice(new_default)
 
     def _on_media_status_changed(self, status):
         if status == QMediaPlayer.MediaStatus.BufferedMedia:

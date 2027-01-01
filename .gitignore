@@ -4,3 +4,4 @@ build
 dist
 *.spec
 test_audiobooks
+progress.db
