@@ -1,6 +1,7 @@
 import os
 import sys
 from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QIcon
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QMediaDevices
 from PySide6.QtWidgets import (
     QApplication,
@@ -118,11 +119,11 @@ class AudiobookPlayer(QMainWindow):
         # Transport & Speed controls
         controls_row = QHBoxLayout()
 
-        self.prev_btn = QPushButton("|◄")
-        self.back_btn = QPushButton("◄◄")
-        self.play_btn = QPushButton("►|⏸")
-        self.fwd_btn = QPushButton("►►")
-        self.next_btn = QPushButton("►|")
+        self.prev_btn = QPushButton(QIcon("static/previous.png"), "")
+        self.back_btn = QPushButton(QIcon("static/backward.png"), "")
+        self.play_btn = QPushButton(QIcon("static/play_pause.png"), "")
+        self.fwd_btn = QPushButton(QIcon("static/forward.png"), "")
+        self.next_btn = QPushButton(QIcon("static/next.png"), "")
 
         self.speed_box = QComboBox()
         self.speed_box.addItems(["0.75x", "1.0x", "1.25x", "1.5x", "1.75x", "2.0x"])
@@ -374,7 +375,7 @@ class AudiobookPlayer(QMainWindow):
 
     def _on_state_changed(self, state: QMediaPlayer.PlaybackState):
         is_playing = state == QMediaPlayer.PlaybackState.PlayingState
-        self.play_btn.setText("⏸" if is_playing else "►")
+        self.play_btn.setIcon(QIcon("static/pause.png") if is_playing else QIcon("static/play.png"))
 
     def _on_speed_changed(self, text: str):
         rate = float(text.replace("x", ""))
