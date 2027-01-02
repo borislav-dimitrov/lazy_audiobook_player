@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from audio_book_parser import MetadataSidebar
 from progress_saver import ProgressSaver
 from utils import ms_to_timestamp, timestamp_to_ms, extract_m4b_metadata
+from database import DATABASE
 
 
 class AudiobookPlayer(QMainWindow):
@@ -59,7 +60,7 @@ class AudiobookPlayer(QMainWindow):
             timestamp = ms_to_timestamp(self.library[book]["last_pos_ms"])
             self._progress_saver.save_book_progress(book, timestamp, chapter_title)
 
-        self._progress_saver.close_connection()
+        DATABASE.close_connection()
         event.accept()
 
     def _setup_ui(self):
